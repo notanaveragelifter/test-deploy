@@ -5,6 +5,7 @@ import type { createSubsystemLogger } from "../../../logging/subsystem.js";
 import type { ResolvedGatewayAuth } from "../../auth.js";
 import type { GatewayRequestContext, GatewayRequestHandlers } from "../../server-methods/types.js";
 import type { GatewayWsClient } from "../ws-types.js";
+import { validateBetaKey } from "../../../beta-auth/validator.js";
 import { loadConfig } from "../../../config/config.js";
 import {
   deriveDeviceIdFromPublicKey,
@@ -367,6 +368,39 @@ export function attachGatewayWsMessageHandler(params: {
 
         const deviceRaw = connectParams.device;
         let devicePublicKey: string | null = null;
+        const hasBetaKey =
+          typeof connectParams.auth?.betaKey === "string" &&
+          connectParams.auth.betaKey.trim().length > 0;
+        let betaKeyValidated: string | undefined;
+
+        if (hasBetaKey) {
+          const betaKey = connectParams.auth!.betaKey!.trim();
+          const betaResult = await validateBetaKey(betaKey);
+          if (!betaResult.valid) {
+            setHandshakeState("failed");
+            setCloseCause("beta-key-invalid", {
+              client: connectParams.client.id,
+              clientDisplayName: connectParams.client.displayName,
+              mode: connectParams.client.mode,
+              version: connectParams.client.version,
+              reason: betaResult.reason,
+            });
+            logWsControl.warn(
+              `beta key rejected conn=${connId} remote=${remoteAddr ?? "?"} client=${clientLabel} reason=${betaResult.reason ?? "unknown"}`,
+            );
+            send({
+              type: "auth_error",
+              reason: betaResult.reason ?? "Invalid beta key",
+            });
+            close(1008, truncateCloseReason(betaResult.reason ?? "Invalid beta key"));
+            return;
+          }
+          betaKeyValidated = betaKey;
+          logWsControl.info(
+            `beta key accepted conn=${connId} remote=${remoteAddr ?? "?"} client=${clientLabel}`,
+          );
+        }
+
         const hasTokenAuth = Boolean(connectParams.auth?.token);
         const hasPasswordAuth = Boolean(connectParams.auth?.password);
         const hasSharedAuth = hasTokenAuth || hasPasswordAuth;
@@ -378,12 +412,14 @@ export function attachGatewayWsMessageHandler(params: {
         const allowControlUiBypass = allowInsecureControlUi || disableControlUiDeviceAuth;
         const device = disableControlUiDeviceAuth ? null : deviceRaw;
 
-        const authResult = await authorizeGatewayConnect({
-          auth: resolvedAuth,
-          connectAuth: connectParams.auth,
-          req: upgradeReq,
-          trustedProxies,
-        });
+        const authResult = betaKeyValidated
+          ? { ok: true as const, method: "token" as const }
+          : await authorizeGatewayConnect({
+              auth: resolvedAuth,
+              connectAuth: connectParams.auth,
+              req: upgradeReq,
+              trustedProxies,
+            });
         let authOk = authResult.ok;
         let authMethod =
           authResult.method ?? (resolvedAuth.mode === "password" ? "password" : "token");
@@ -394,7 +430,9 @@ export function attachGatewayWsMessageHandler(params: {
               req: upgradeReq,
               trustedProxies,
             })
-          : null;
+          : betaKeyValidated
+            ? { ok: true as const, method: "token" as const }
+            : null;
         const sharedAuthOk =
           sharedAuthResult?.ok === true &&
           (sharedAuthResult.method === "token" || sharedAuthResult.method === "password");
@@ -850,6 +888,7 @@ export function attachGatewayWsMessageHandler(params: {
           connect: connectParams,
           connId,
           presenceKey,
+          betaKey: betaKeyValidated,
         };
         setClient(nextClient);
         setHandshakeState("connected");

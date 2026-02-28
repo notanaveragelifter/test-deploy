@@ -1,32 +1,35 @@
 {
-    "gateway": {
-        "mode": "local",
-        "bind": "lan",
-        "trustedProxies": [
-            "100.64.0.1",
-            "100.64.0.2",
-            "100.64.0.3",
-            "100.64.0.4",
-            "100.64.0.5",
-            "100.64.0.6",
-            "100.64.0.7",
-            "100.64.0.8",
-            "100.64.0.9",
-            "100.64.0.10",
-            "122.161.243.53"
-        ],
-        "controlUi": {
-            "dangerouslyDisableDeviceAuth": true
-        },
-        "auth": {
-            "mode": "token"
-        }
+  "gateway": {
+    "mode": "local",
+    "bind": "lan",
+    "trustedProxies": [
+      "100.64.0.1",
+      "100.64.0.2",
+      "100.64.0.3",
+      "100.64.0.4",
+      "100.64.0.5",
+      "100.64.0.6",
+      "100.64.0.7",
+      "100.64.0.8",
+      "100.64.0.9",
+      "100.64.0.10",
+      "122.161.243.53"
+    ],
+    "controlUi": {
+      "dangerouslyDisableDeviceAuth": true
     },
-    "agents": {
-        "defaults": {
-            "model": {
-                "primary": "google/gemini-3-flash-preview"
-            }
-        }
+    "auth": {
+      "mode": "token"
     }
+  },
+  "agents": {
+    "defaults": {
+      "model": {
+        "primary": "google/gemini-3-flash-preview"
+      }
+    }
+  },
+  "env": {
+    "SUPABASE_VALIDATE_KEY_URL": "${SUPABASE_VALIDATE_KEY_URL}"
+  }
 }
