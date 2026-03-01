@@ -20,9 +20,15 @@ export async function validateBetaKey(key: string): Promise<BetaValidationResult
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
+      const anonKey = process.env.SUPABASE_ANON_KEY;
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (anonKey) {
+        headers["Authorization"] = `Bearer ${anonKey}`;
+      }
+
       const response = await fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ key }),
         signal: controller.signal,
       });
